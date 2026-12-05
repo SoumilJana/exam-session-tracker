@@ -80,6 +80,18 @@
   .cal iframe{width:100%;height:460px;border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
   /* Google's embed is always white: in dark mode flip it to dark and turn the colours back */
   :root[data-theme="dark"] .cal iframe{filter:invert(.88) hue-rotate(180deg) saturate(.9) brightness(1.05);border-color:#cfcac0}
+  /* now / next */
+  .now{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:34px;background:var(--card)}
+  .now .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between}
+  .now .lbl b{color:var(--accent);font-weight:500}
+  .now .ttl{font-family:"Instrument Serif",serif;font-size:26px;line-height:1.2;margin:6px 0 4px}
+  .now .sub{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+  .now .pbar{height:2px;background:var(--line);margin:12px 0 14px;position:relative;overflow:hidden}
+  .now .pbar i{position:absolute;inset:0 auto 0 0;background:var(--accent);width:0;transition:width 1s linear}
+  .now .nxt{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:13px;border-top:1px solid var(--line);padding-top:12px}
+  .now .nxt span{color:var(--mute)}
+  .now .use{border:1px solid var(--line);background:none;border-radius:999px;padding:4px 12px;font-size:12px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .now .use:hover{border-color:var(--ink)}
   .theme{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px}
   .theme button{border:0;background:none;color:var(--mute);cursor:pointer;font-size:11px;padding:3px 9px;border-radius:999px}
   .theme button.on{background:var(--ink);color:var(--bg)}
@@ -138,6 +150,7 @@
 
     <!-- Right -->
     <section>
+      <div class="now" id="now"><div class="lbl"><span>Now</span></div><div class="sub">Plan blocks appear here once the log has them.</div></div>
       <h2>Today</h2>
       <div class="stats">
         <div class="stat"><b id="sCycles">0</b><span>cycles</span></div>
@@ -261,9 +274,53 @@ function insertRow(text, row){
 }
 const cell = s => String(s||'').replace(/\|/g,'\\|').replace(/\n/g,' ').trim() || '—';
 
+/* plan blocks: written by agents when they plan the day (mirror of Google Calendar) */
+let blocks = [];
+function parseBlocks(text){
+  const lines=text.split('\n'); const i=lines.findIndex(l=>l.trim()==='## Plan Blocks'); if(i<0) return [];
+  const out=[];
+  for(let k=i+1;k<lines.length;k++){
+    const l=lines[k]; if(l.startsWith('## ')) break;
+    if(!l.startsWith('|')||l.startsWith('|---')||l.startsWith('| Date')) continue;
+    const c=l.split(/(?<!\\)\|/).slice(1,-1).map(s=>s.trim().replace(/\\\|/g,'|'));
+    if(c.length<4) continue;
+    const s=new Date(c[0]+'T'+c[1]), e=new Date(c[0]+'T'+c[2]);
+    if(!isNaN(s)&&!isNaN(e)) out.push({s,e,title:c[3]});
+  }
+  return out.sort((a,b)=>a.s-b.s);
+}
+const plain = t => String(t||'').replace(/^[^\p{L}\p{N}]+/u,'').trim(); // strip leading emoji for the task box
+const t12 = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toLowerCase().replace(' ','');
+function dur(ms){ const m=Math.max(0,Math.ceil(ms/60000)); return m>=60 ? Math.floor(m/60)+'h '+(m%60?m%60+'m':'') : m+' min'; }
+function renderNow(){
+  const box=$('now'); if(!box) return;
+  if(!blocks.length){ box.innerHTML='<div class="lbl"><span>Now</span></div><div class="sub">'+(connected()?'No plan blocks in the log yet.':'Connect the log in settings.')+'</div>'; return; }
+  const n=Date.now();
+  const cur=blocks.find(b=>b.s<=n && n<b.e);
+  const next=blocks.find(b=>b.s>n);
+  let h='';
+  if(cur){
+    const p=100*(n-cur.s)/(cur.e-cur.s);
+    h+=`<div class="lbl"><span>Now</span><b>${dur(cur.e-n)} left</b></div><div class="ttl">${esc(cur.title)}</div>`
+      +`<div class="sub" style="display:flex;justify-content:space-between;align-items:center">${t12(cur.s)} – ${t12(cur.e)}<button class="use" id="useBlock">Use as task</button></div><div class="pbar"><i style="width:${p}%"></i></div>`;
+  } else if(next){
+    h+=`<div class="lbl"><span>Free</span><b>${dur(next.s-n)} until next</b></div><div class="ttl">Nothing planned right now</div><div class="pbar"><i style="width:0"></i></div>`;
+  } else {
+    h+=`<div class="lbl"><span>Done</span></div><div class="ttl">Nothing else planned today</div><div class="sub">Journal, set up tomorrow, sleep by 9:30.</div>`;
+  }
+  if(next) h+=`<div class="nxt"><div><span>Next · ${t12(next.s)}</span><br>${esc(next.title)}</div></div>`;
+  if(box._h!==h){ box.innerHTML=h; box._h=h; } // only redraw when something changed
+  box._cur = cur ? plain(cur.title) : '';
+}
+$('now').addEventListener('click', e=>{
+  if(e.target.id!=='useBlock' || !$('now')._cur) return;
+  $('task').value=$('now')._cur; st.task=$('task').value; saveState(); toast('Task set');
+});
+setInterval(renderNow, 1000);
+
 async function refresh(){
   if(!connected()){ setSync('', 'not connected'); render(); return; }
-  try{ setSync('', 'syncing…'); const {text}=await readLog(); sessions=parseSessions(text); setSync('ok','log synced '+hm(new Date())); }
+  try{ setSync('', 'syncing…'); const {text}=await readLog(); sessions=parseSessions(text); blocks=parseBlocks(text); setSync('ok','log synced '+hm(new Date())); }
   catch(e){ setSync('err','cannot read log ('+e.message+')'); }
   render();
 }
@@ -318,7 +375,7 @@ function render(){
       $('calSlot').innerHTML=`<iframe id="calFrame" src="https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cfg.cal)}&ctz=${tz}&mode=AGENDA&showTitle=0&showPrint=0&showCalendars=0&showTz=0&showNav=1" loading="lazy"></iframe>`;
     }
   }
-  paintTimer();
+  paintTimer(); renderNow();
 }
 const esc = s => String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -416,6 +473,8 @@ $('cfSave').onclick=()=>{ cfg.token=$('cfToken').value.trim(); cfg.owner=$('cfOw
 
 document.addEventListener('keydown',e=>{ if(e.code==='Space' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){ e.preventDefault(); start(); } });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && connected()) refresh(); });
+// every 5 minutes: re-read the log (new plan blocks) and reload the calendar so it picks up changes
+setInterval(()=>{ if(connected()) refresh(); const f=$('calFrame'); if(f && !document.hidden) f.src=f.src; }, 5*60*1000);
 
 refresh().then(()=>{ suggestKind(); flushLocal(); });
 if(!connected()) setTimeout(()=>$('openSettings').click(), 400);
