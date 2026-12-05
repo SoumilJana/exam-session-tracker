@@ -9,12 +9,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#f4f1ea; --ink:#1c1b19; --mute:#8a857b; --line:#e2ddd2; --card:#fbf9f4;
-    --accent:#c2562e; --light:#5f7a68;
+    --bg:#f4f1ea; --ink:#1c1b19; --mute:#7a756b; --line:#ddd7ca; --card:#fbf9f4;
+    --accent:#c2562e; --light:#4f6e5a; --deepline:rgba(194,86,46,.35);
   }
-  @media (prefers-color-scheme: dark){
-    :root{ --bg:#141412; --ink:#ece8df; --mute:#7d786e; --line:#2a2925; --card:#1a1a17; --accent:#e07a50; --light:#8fae98; }
+  /* dark: warm graphite, not black, with brighter secondary text */
+  :root[data-theme="dark"]{
+    --bg:#1e1d1a; --ink:#f3efe6; --mute:#b2ab9e; --line:#3b3934; --card:#262521;
+    --accent:#ee8a5f; --light:#9cc3a7; --deepline:rgba(238,138,95,.45);
   }
+  :root{color-scheme:light} :root[data-theme="dark"]{color-scheme:dark}
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
   button,input,select{font:inherit;color:inherit}
@@ -50,7 +53,7 @@
   .btn:disabled{opacity:.35;cursor:default}
   .cycles{display:flex;gap:8px;margin-top:34px;flex-wrap:wrap}
   .cy{width:34px;text-align:center;font-family:"Instrument Serif",serif;font-size:15px;color:var(--mute);padding-bottom:6px;border-bottom:2px solid var(--line)}
-  .cy.deep{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+  .cy.deep{border-color:var(--deepline)}
   .cy.done{color:var(--ink);border-color:var(--ink)}
   .cy.done.deep{border-color:var(--accent)}
   .hint{color:var(--mute);font-size:12px;margin-top:10px}
@@ -74,7 +77,12 @@
   .res{color:var(--mute)}
   .empty{color:var(--mute);padding:14px 0}
   .cal{margin-top:40px}
-  .cal iframe{width:100%;height:440px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  .cal iframe{width:100%;height:460px;border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
+  /* Google's embed is always white: in dark mode flip it to dark and turn the colours back */
+  :root[data-theme="dark"] .cal iframe{filter:invert(.88) hue-rotate(180deg) saturate(.9) brightness(1.05);border-color:#cfcac0}
+  .theme{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px}
+  .theme button{border:0;background:none;color:var(--mute);cursor:pointer;font-size:11px;padding:3px 9px;border-radius:999px}
+  .theme button.on{background:var(--ink);color:var(--bg)}
   .cal .empty{border:1px dashed var(--line);border-radius:12px;padding:22px;text-align:center}
 
   dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:26px;width:min(460px,92vw)}
@@ -94,6 +102,7 @@
     <div class="brand">Focus <i>·</i> exam sessions</div>
     <div class="meta">
       <span id="sync"><span class="dot"></span>not connected</span>
+      <span class="theme" id="theme"><button data-t="light">Light</button><button data-t="dark">Dark</button><button data-t="auto">Auto</button></span>
       <button class="link" id="openSettings">settings</button>
     </div>
   </header>
@@ -169,6 +178,17 @@
 
 <script>
 const $ = id => document.getElementById(id);
+
+/* ---------- theme ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(){
+  const pref = localStorage.getItem('focus.theme') || 'light';
+  const t = pref==='auto' ? (mq.matches?'dark':'light') : pref;
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('#theme button').forEach(b=>b.classList.toggle('on', b.dataset.t===pref));
+}
+applyTheme(); mq.addEventListener('change', applyTheme);
+document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>{ localStorage.setItem('focus.theme', b.dataset.t); applyTheme(); });
 const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
 const SECTION = '## Session Log';
 const SECTION_NOTE = '_Written by the Focus app (GitHub Pages): one row per focus cycle. Agents read it but do not edit rows._';
@@ -295,8 +315,7 @@ function render(){
   if(cfg.cal){
     if(!$('calFrame')){
       const tz=encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-      $('calSlot').innerHTML=`<iframe id="calFrame" src="https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cfg.cal)}&ctz=${tz}&mode=AGENDA&showTitle=0&showPrint=0&showCalendars=0&showTz=0&showNav=1&bgcolor=${dark?'%231a1a17':'%23fbf9f4'}" loading="lazy"></iframe>`;
+      $('calSlot').innerHTML=`<iframe id="calFrame" src="https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cfg.cal)}&ctz=${tz}&mode=AGENDA&showTitle=0&showPrint=0&showCalendars=0&showTz=0&showNav=1" loading="lazy"></iframe>`;
     }
   }
   paintTimer();
