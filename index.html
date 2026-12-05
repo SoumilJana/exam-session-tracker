@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus — Exam Sessions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f1ea; --ink:#1c1b19; --mute:#8a857b; --line:#e2ddd2; --card:#fbf9f4;
+    --accent:#c2562e; --light:#5f7a68;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141412; --ink:#ece8df; --mute:#7d786e; --line:#2a2925; --card:#1a1a17; --accent:#e07a50; --light:#8fae98; }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+  header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:36px}
+  .brand{font-family:"Instrument Serif",serif;font-size:26px;letter-spacing:.2px}
+  .brand i{color:var(--accent)}
+  .meta{color:var(--mute);font-size:12px;display:flex;gap:16px;align-items:center}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--mute);display:inline-block;margin-right:6px}
+  .dot.ok{background:var(--light)} .dot.err{background:var(--accent)}
+  .link{background:none;border:0;color:var(--mute);cursor:pointer;padding:0;border-bottom:1px solid var(--line)}
+  .link:hover{color:var(--ink)}
+  .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:48px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr;gap:40px}}
+
+  /* timer */
+  .mode{display:flex;gap:18px;color:var(--mute);font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+  .mode span.on{color:var(--ink)}
+  .time{font-family:"Instrument Serif",serif;font-size:clamp(96px,16vw,168px);line-height:1;letter-spacing:-2px;margin:18px 0 6px;font-variant-numeric:tabular-nums}
+  .time.brk{color:var(--light)}
+  .bar{height:2px;background:var(--line);margin:8px 0 26px;position:relative;overflow:hidden}
+  .bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);width:0;transition:width .3s linear}
+  .bar.brk i{background:var(--light)}
+  .task{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;padding:8px 0;font-size:17px;outline:none}
+  .task:focus{border-color:var(--ink)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px}
+  .seg button{border:0;background:none;padding:5px 12px;border-radius:999px;cursor:pointer;color:var(--mute);font-size:12px}
+  .seg button.on{background:var(--ink);color:var(--bg)}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);padding:10px 22px;border-radius:999px;cursor:pointer;font-weight:500}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn.ghost:hover{border-color:var(--ink)}
+  .btn:disabled{opacity:.35;cursor:default}
+  .cycles{display:flex;gap:8px;margin-top:34px;flex-wrap:wrap}
+  .cy{width:34px;text-align:center;font-family:"Instrument Serif",serif;font-size:15px;color:var(--mute);padding-bottom:6px;border-bottom:2px solid var(--line)}
+  .cy.deep{border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+  .cy.done{color:var(--ink);border-color:var(--ink)}
+  .cy.done.deep{border-color:var(--accent)}
+  .hint{color:var(--mute);font-size:12px;margin-top:10px}
+
+  .result{margin-top:26px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:12px;display:none}
+  .result.show{display:block}
+  .result label{font-size:12px;color:var(--mute)}
+
+  /* right side */
+  h2{font-family:"Instrument Serif",serif;font-weight:400;font-size:22px;margin:0 0 14px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:34px}
+  .stat{background:var(--bg);padding:14px 16px}
+  .stat b{display:block;font-family:"Instrument Serif",serif;font-weight:400;font-size:30px;line-height:1.1}
+  .stat span{color:var(--mute);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  td.t{color:var(--mute);white-space:nowrap;width:92px;font-variant-numeric:tabular-nums}
+  td.k{width:22px}
+  .tag{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:7px}
+  .tag.L{background:var(--light)}
+  .res{color:var(--mute)}
+  .empty{color:var(--mute);padding:14px 0}
+  .cal{margin-top:40px}
+  .cal iframe{width:100%;height:440px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  .cal .empty{border:1px dashed var(--line);border-radius:12px;padding:22px;text-align:center}
+
+  dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:26px;width:min(460px,92vw)}
+  dialog::backdrop{background:rgba(0,0,0,.35)}
+  .f{margin-bottom:14px}
+  .f label{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+  .f input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card);outline:none}
+  .f input:focus{border-color:var(--ink)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Focus <i>·</i> exam sessions</div>
+    <div class="meta">
+      <span id="sync"><span class="dot"></span>not connected</span>
+      <button class="link" id="openSettings">settings</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- Timer -->
+    <section>
+      <div class="mode"><span id="mFocus" class="on">Focus</span><span id="mBreak">Break</span><span id="clockNow"></span></div>
+      <div class="time" id="time">50:00</div>
+      <div class="bar" id="bar"><i></i></div>
+
+      <input class="task" id="task" placeholder="What are you working on? e.g. CN numericals: IP addressing" autocomplete="off">
+
+      <div class="row">
+        <div class="seg" id="kind"><button data-k="D" class="on">Deep</button><button data-k="L">Light</button></div>
+        <div class="seg" id="preset"><button data-p="50,10" class="on">50 / 10</button><button data-p="25,5">25 / 5</button><button data-p="60,10">60 / 10</button></div>
+      </div>
+      <div class="row" style="margin-top:22px">
+        <button class="btn" id="start">Start</button>
+        <button class="btn ghost" id="finish" disabled>End &amp; log</button>
+        <button class="btn ghost" id="reset">Reset</button>
+      </div>
+
+      <div class="result" id="resultBox">
+        <label>Cycle done. What came out of it? (e.g. 14/20 right, 3 facts missed)</label>
+        <input class="task" id="result" placeholder="Result" autocomplete="off">
+        <div class="row"><button class="btn" id="saveResult">Save to log</button><span class="hint" id="pendingInfo"></span></div>
+      </div>
+
+      <div class="cycles" id="cycles"></div>
+      <div class="hint">Hard work first: cycles I–V are deep, the rest light. Breaks are water, a walk or silence, not a feed.</div>
+    </section>
+
+    <!-- Right -->
+    <section>
+      <h2>Today</h2>
+      <div class="stats">
+        <div class="stat"><b id="sCycles">0</b><span>cycles</span></div>
+        <div class="stat"><b id="sMin">0h</b><span>focused</span></div>
+        <div class="stat"><b id="sStreak">0</b><span>day streak</span></div>
+      </div>
+      <h2>Sessions</h2>
+      <table><tbody id="log"><tr><td class="empty">Connect the log in settings to see your sessions.</td></tr></tbody></table>
+
+      <div class="cal">
+        <h2>Calendar</h2>
+        <div id="calSlot"><div class="empty">Add your Google Calendar ID in settings. It shows when you are signed in to Google in this browser.</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <p class="hint" style="margin-top:-6px">Stored only in this browser. The token needs <b>Contents: read &amp; write</b> on the log repo, nothing else.</p>
+  <div class="f"><label>GitHub token (fine-grained)</label><input id="cfToken" type="password" autocomplete="off"></div>
+  <div class="two">
+    <div class="f"><label>Owner</label><input id="cfOwner" placeholder="SoumilJana"></div>
+    <div class="f"><label>Log repo</label><input id="cfRepo" placeholder="exam-prep-log"></div>
+  </div>
+  <div class="two">
+    <div class="f"><label>File path</label><input id="cfPath" placeholder="exam-prep-progress.md"></div>
+    <div class="f"><label>Branch</label><input id="cfBranch" placeholder="main"></div>
+  </div>
+  <div class="f"><label>Google Calendar ID (usually your Gmail address)</label><input id="cfCal"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn ghost" id="cfCancel">Cancel</button>
+    <button class="btn" id="cfSave">Save</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+const SECTION = '## Session Log';
+const SECTION_NOTE = '_Written by the Focus app (GitHub Pages): one row per focus cycle. Agents read it but do not edit rows._';
+const TABLE_HEAD = '| Date | Start | End | Min | Cycle | Type | Task | Result |\n|---|---|---|---|---|---|---|---|';
+
+/* ---------- storage ---------- */
+const cfg = JSON.parse(localStorage.getItem('focus.cfg') || '{}');
+let st = JSON.parse(localStorage.getItem('focus.state') || 'null') || {
+  phase:'idle', mode:'focus', endsAt:0, remaining:50*60, focus:50, brk:10, kind:'D', task:'', startedAt:0
+};
+let pending = JSON.parse(localStorage.getItem('focus.pending') || 'null'); // finished focus waiting for a result
+let sessions = []; // parsed from the log
+const saveState = () => localStorage.setItem('focus.state', JSON.stringify(st));
+const savePending = () => localStorage.setItem('focus.pending', JSON.stringify(pending));
+
+/* ---------- time helpers ---------- */
+const pad = n => String(n).padStart(2,'0');
+const hm = d => pad(d.getHours())+':'+pad(d.getMinutes());
+const ymd = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const fmt = s => { s = Math.max(0, Math.round(s)); return pad(Math.floor(s/60))+':'+pad(s%60); };
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2600); }
+
+/* ---------- GitHub "database" ---------- */
+const connected = () => cfg.token && cfg.owner && cfg.repo;
+const api = () => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${encodeURIComponent(cfg.path||'exam-prep-progress.md').replace(/%2F/g,'/')}`;
+const b64dec = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g,'')), c => c.charCodeAt(0)));
+function b64enc(str){ const bytes=new TextEncoder().encode(str); let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(bin); }
+function setSync(state, text){ $('sync').innerHTML = `<span class="dot ${state}"></span>${text}`; }
+
+async function readLog(){
+  const r = await fetch(api()+`?ref=${cfg.branch||'main'}&t=${Date.now()}`, {headers:{Authorization:'Bearer '+cfg.token, Accept:'application/vnd.github+json'}});
+  if(!r.ok) throw new Error('read '+r.status);
+  const j = await r.json();
+  return {text:b64dec(j.content), sha:j.sha};
+}
+async function writeLog(text, sha, message){
+  const r = await fetch(api(), {method:'PUT', headers:{Authorization:'Bearer '+cfg.token, Accept:'application/vnd.github+json'},
+    body:JSON.stringify({message, content:b64enc(text), sha, branch:cfg.branch||'main'})});
+  if(r.status===409 || r.status===422) return false; // someone else wrote first
+  if(!r.ok) throw new Error('write '+r.status);
+  return true;
+}
+
+function parseSessions(text){
+  const lines = text.split('\n'); const i = lines.findIndex(l => l.trim()===SECTION);
+  if(i<0) return [];
+  const out=[];
+  for(let k=i+1;k<lines.length;k++){
+    const l=lines[k]; if(l.startsWith('## ')) break;
+    if(!l.startsWith('|') || l.startsWith('|---') || l.startsWith('| Date')) continue;
+    const c = l.split(/(?<!\\)\|/).slice(1,-1).map(s=>s.trim().replace(/\\\|/g,'|'));
+    if(c.length>=8) out.push({date:c[0],start:c[1],end:c[2],min:+c[3]||0,cycle:c[4],type:c[5],task:c[6],result:c[7]});
+  }
+  return out;
+}
+function insertRow(text, row){
+  const lines = text.split('\n'); let i = lines.findIndex(l => l.trim()===SECTION);
+  if(i<0){
+    // new section goes just above the New Information Log (or at the end)
+    let at = lines.findIndex(l => l.startsWith('## New Information Log'));
+    if(at<0) at = lines.length;
+    lines.splice(at, 0, SECTION, '', SECTION_NOTE, '', ...TABLE_HEAD.split('\n'), row, '');
+    return lines.join('\n');
+  }
+  let k=i+1, last=-1;
+  for(;k<lines.length;k++){ const l=lines[k]; if(l.startsWith('## ')) break; if(l.startsWith('|')) last=k; }
+  if(last<0){ lines.splice(i+1,0,'',SECTION_NOTE,'',...TABLE_HEAD.split('\n'),row); }
+  else lines.splice(last+1,0,row);
+  return lines.join('\n');
+}
+const cell = s => String(s||'').replace(/\|/g,'\\|').replace(/\n/g,' ').trim() || '—';
+
+async function refresh(){
+  if(!connected()){ setSync('', 'not connected'); render(); return; }
+  try{ setSync('', 'syncing…'); const {text}=await readLog(); sessions=parseSessions(text); setSync('ok','log synced '+hm(new Date())); }
+  catch(e){ setSync('err','cannot read log ('+e.message+')'); }
+  render();
+}
+
+async function logSession(p, result){
+  const d = new Date(p.start), e = new Date(p.end);
+  const row = `| ${ymd(d)} | ${hm(d)} | ${hm(e)} | ${p.min} | ${p.cycle} | ${p.kind==='D'?'Deep':'Light'} | ${cell(p.task)} | ${cell(result)} |`;
+  if(!connected()){ toast('Not connected: session kept in this browser only'); keepLocal(row); return; }
+  for(let attempt=0; attempt<4; attempt++){
+    try{
+      setSync('', 'saving…');
+      const {text, sha} = await readLog();
+      const ok = await writeLog(insertRow(text,row), sha, `Focus: ${p.cycle} ${p.kind==='D'?'deep':'light'} ${p.min} min – ${String(p.task||'').slice(0,50)}`);
+      if(ok){ toast('Saved to log'); flushLocal(); await refresh(); return; }
+    }catch(err){ setSync('err','save failed: '+err.message); break; }
+  }
+  keepLocal(row); toast('Could not save: kept locally, will retry');
+}
+function keepLocal(row){ const q=JSON.parse(localStorage.getItem('focus.queue')||'[]'); q.push(row); localStorage.setItem('focus.queue',JSON.stringify(q)); }
+async function flushLocal(){
+  const q=JSON.parse(localStorage.getItem('focus.queue')||'[]'); if(!q.length||!connected()) return;
+  try{ let {text,sha}=await readLog(); q.forEach(r=>{ text=insertRow(text,r); }); if(await writeLog(text,sha,`Focus: ${q.length} queued session(s)`)) localStorage.removeItem('focus.queue'); }catch(e){}
+}
+
+/* ---------- derived stats ---------- */
+function todays(){ const t=ymd(new Date()); return sessions.filter(s=>s.date===t); }
+function streak(){
+  const days=new Set(sessions.map(s=>s.date)); let n=0; const d=new Date();
+  if(!days.has(ymd(d))) d.setDate(d.getDate()-1);
+  while(days.has(ymd(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+const nextCycle = () => ROMAN[Math.min(todays().length + (pending?1:0), 11)];
+
+/* ---------- render ---------- */
+function render(){
+  const today=todays();
+  $('sCycles').textContent=today.length;
+  const m=today.reduce((a,s)=>a+s.min,0); $('sMin').textContent = m>=60 ? (m/60).toFixed(1).replace('.0','')+'h' : m+'m';
+  $('sStreak').textContent=streak();
+
+  $('cycles').innerHTML = ROMAN.map((r,i)=>`<div class="cy ${i<5?'deep':''} ${i<today.length?'done':''}" title="${today[i]?today[i].task:''}">${r}</div>`).join('');
+
+  const tb=$('log');
+  if(!connected()) tb.innerHTML='<tr><td class="empty">Connect the log in settings to see your sessions.</td></tr>';
+  else if(!today.length) tb.innerHTML='<tr><td class="empty">No cycles yet today. Start with something small.</td></tr>';
+  else tb.innerHTML = today.slice().reverse().map(s=>`<tr><td class="k"><span class="tag ${s.type==='Light'?'L':''}"></span></td><td class="t">${s.start}–${s.end}</td><td>${esc(s.task)}${s.result&&s.result!=='—'?`<div class="res">${esc(s.result)}</div>`:''}</td></tr>`).join('');
+
+  if(cfg.cal){
+    if(!$('calFrame')){
+      const tz=encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+      $('calSlot').innerHTML=`<iframe id="calFrame" src="https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cfg.cal)}&ctz=${tz}&mode=AGENDA&showTitle=0&showPrint=0&showCalendars=0&showTz=0&showNav=1&bgcolor=${dark?'%231a1a17':'%23fbf9f4'}" loading="lazy"></iframe>`;
+    }
+  }
+  paintTimer();
+}
+const esc = s => String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- timer ---------- */
+function remaining(){ return st.phase==='running' ? (st.endsAt-Date.now())/1000 : st.remaining; }
+function paintTimer(){
+  const total=(st.mode==='focus'?st.focus:st.brk)*60, rem=remaining();
+  $('time').textContent=fmt(rem);
+  $('time').classList.toggle('brk', st.mode==='break');
+  $('bar').classList.toggle('brk', st.mode==='break');
+  $('bar').firstElementChild.style.width = (100*(1-rem/total))+'%';
+  $('mFocus').classList.toggle('on', st.mode==='focus'); $('mBreak').classList.toggle('on', st.mode==='break');
+  $('start').textContent = st.phase==='running' ? 'Pause' : (st.phase==='paused' ? 'Resume' : (st.mode==='break'?'Start break':'Start '+nextCycle()));
+  $('finish').disabled = !(st.mode==='focus' && st.phase!=='idle');
+  $('clockNow').textContent = hm(new Date());
+  document.title = (st.phase==='running' ? fmt(rem)+' · '+(st.mode==='focus'?'Focus':'Break') : 'Focus — Exam Sessions');
+  $('resultBox').classList.toggle('show', !!pending);
+  if(pending) $('pendingInfo').textContent = `${pending.cycle} · ${pending.min} min · ${pending.task||'untitled'}`;
+}
+function start(){
+  if(st.phase==='running'){ st.remaining=remaining(); st.phase='paused'; }
+  else{
+    if(st.phase==='idle' && st.mode==='focus'){
+      if(pending) commitPending(); // never lose a finished cycle
+      st.startedAt=Date.now(); st.task=$('task').value.trim(); st.kind=currentKind();
+      st.remaining=st.focus*60;
+    }
+    if(st.phase==='idle' && st.mode==='break') st.remaining=st.brk*60;
+    st.endsAt=Date.now()+st.remaining*1000; st.phase='running';
+    notifyPermission();
+  }
+  saveState(); paintTimer();
+}
+function finishFocus(early){
+  const end=Date.now();
+  const min = early ? Math.max(1, Math.round((st.focus*60 - remaining())/60)) : st.focus;
+  pending={start:st.startedAt,end,min,cycle:nextCycle(),kind:st.kind,task:st.task||$('task').value.trim()};
+  savePending();
+  st.mode='break'; st.phase='running'; st.remaining=st.brk*60; st.endsAt=Date.now()+st.remaining*1000; saveState();
+  chime(); notify('Cycle done', 'Take a real break: water, a walk, silence.');
+  $('result').focus(); paintTimer();
+}
+function finishBreak(){
+  st.mode='focus'; st.phase='idle'; st.remaining=st.focus*60; saveState();
+  chime(); notify('Break over', pending?'Log your result, then start the next cycle.':'Start the next cycle when ready.');
+  paintTimer();
+}
+function commitPending(){ if(!pending) return; const p=pending, r=$('result').value.trim(); pending=null; savePending(); $('result').value=''; logSession(p,r); }
+function reset(){ st.phase='idle'; st.mode='focus'; st.remaining=st.focus*60; saveState(); paintTimer(); }
+const currentKind = () => document.querySelector('#kind .on').dataset.k;
+
+setInterval(()=>{
+  if(st.phase==='running' && remaining()<=0){ st.mode==='focus' ? finishFocus(false) : finishBreak(); }
+  paintTimer();
+}, 250);
+
+/* ---------- sound + notifications ---------- */
+function chime(){
+  try{ const a=new (window.AudioContext||window.webkitAudioContext)();
+    [660,880,990].forEach((f,i)=>{ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=f; o.type='sine';
+      g.gain.setValueAtTime(0,a.currentTime+i*.18); g.gain.linearRampToValueAtTime(.18,a.currentTime+i*.18+.02); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+i*.18+.6);
+      o.connect(g).connect(a.destination); o.start(a.currentTime+i*.18); o.stop(a.currentTime+i*.18+.65); });
+  }catch(e){}
+}
+function notifyPermission(){ if('Notification' in window && Notification.permission==='default') Notification.requestPermission(); }
+function notify(t,b){ if('Notification' in window && Notification.permission==='granted') new Notification(t,{body:b}); }
+
+/* ---------- wiring ---------- */
+$('start').onclick=start;
+$('finish').onclick=()=>{ if(st.mode==='focus' && st.phase!=='idle'){ finishFocus(true); } };
+$('reset').onclick=reset;
+$('saveResult').onclick=commitPending;
+$('result').addEventListener('keydown',e=>{ if(e.key==='Enter') commitPending(); });
+$('task').value=st.task||'';
+$('task').addEventListener('input',()=>{ st.task=$('task').value; saveState(); });
+
+document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#kind button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); st.kind=b.dataset.k; saveState(); });
+document.querySelectorAll('#preset button').forEach(b=>{
+  if(b.dataset.p===st.focus+','+st.brk){ document.querySelectorAll('#preset button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); }
+  b.onclick=()=>{ if(st.phase==='running') return toast('Pause or reset first');
+    document.querySelectorAll('#preset button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    [st.focus,st.brk]=b.dataset.p.split(',').map(Number); st.remaining=(st.mode==='focus'?st.focus:st.brk)*60; saveState(); paintTimer(); };
+});
+// suggest deep for cycles I–V, light after (still switchable)
+function suggestKind(){ if(st.phase!=='idle') return; const k = todays().length + (pending?1:0) < 5 ? 'D':'L';
+  document.querySelectorAll('#kind button').forEach(x=>x.classList.toggle('on', x.dataset.k===k)); }
+if(st.kind) document.querySelectorAll('#kind button').forEach(x=>x.classList.toggle('on', x.dataset.k===st.kind));
+
+$('openSettings').onclick=()=>{ $('cfToken').value=cfg.token||''; $('cfOwner').value=cfg.owner||''; $('cfRepo').value=cfg.repo||'';
+  $('cfPath').value=cfg.path||''; $('cfBranch').value=cfg.branch||''; $('cfCal').value=cfg.cal||''; $('settings').showModal(); };
+$('cfCancel').onclick=()=>$('settings').close();
+$('cfSave').onclick=()=>{ cfg.token=$('cfToken').value.trim(); cfg.owner=$('cfOwner').value.trim()||'SoumilJana'; cfg.repo=$('cfRepo').value.trim()||'exam-prep-log';
+  cfg.path=$('cfPath').value.trim()||'exam-prep-progress.md'; cfg.branch=$('cfBranch').value.trim()||'main'; cfg.cal=$('cfCal').value.trim();
+  localStorage.setItem('focus.cfg',JSON.stringify(cfg)); $('settings').close(); const f=$('calFrame'); if(f) f.parentElement.innerHTML=''; refresh().then(()=>{suggestKind(); flushLocal();}); };
+
+document.addEventListener('keydown',e=>{ if(e.code==='Space' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){ e.preventDefault(); start(); } });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && connected()) refresh(); });
+
+refresh().then(()=>{ suggestKind(); flushLocal(); });
+if(!connected()) setTimeout(()=>$('openSettings').click(), 400);
+</script>
+</body>
+</html>
