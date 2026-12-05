@@ -64,7 +64,7 @@
 
   /* right side */
   h2{font-family:"Instrument Serif",serif;font-weight:400;font-size:22px;margin:0 0 14px}
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:34px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:34px}
   .stat{background:var(--bg);padding:14px 16px}
   .stat b{display:block;font-family:"Instrument Serif",serif;font-weight:400;font-size:30px;line-height:1.1}
   .stat span{color:var(--mute);font-size:12px}
@@ -80,6 +80,29 @@
   .cal iframe{width:100%;height:460px;border:1px solid var(--line);border-radius:12px;background:#fff;display:block}
   /* Google's embed is always white: in dark mode flip it to dark and turn the colours back */
   :root[data-theme="dark"] .cal iframe{filter:invert(.88) hue-rotate(180deg) saturate(.9) brightness(1.05);border-color:#cfcac0}
+  /* phone tally */
+  .tally{padding:10px 16px;font-variant-numeric:tabular-nums}
+  .tally.bump{border-color:var(--accent);color:var(--accent)}
+  /* exams */
+  .exams{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:34px;align-items:start}
+  .exam{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .exam.first{border-color:var(--ink)}
+  .exam .nm{font-size:12px;color:var(--mute);letter-spacing:.04em}
+  .exam .cd{font-family:"Instrument Serif",serif;font-size:28px;line-height:1.15;font-variant-numeric:tabular-nums}
+  .exam .wh{font-size:12px;color:var(--mute)}
+  .mods{margin-top:12px;display:grid;gap:7px}
+  .mod{display:grid;grid-template-columns:44px 1fr 58px;gap:10px;align-items:center;font-size:12px}
+  .mod .tr{height:4px;background:var(--line);border-radius:2px;overflow:hidden}
+  .mod .tr i{display:block;height:100%;background:var(--accent);border-radius:2px}
+  .mod .n{color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+  /* plan vs done */
+  .tl{display:grid}
+  .tb{display:grid;grid-template-columns:22px 92px 1fr;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;align-items:baseline}
+  .tb .t{color:var(--mute);font-variant-numeric:tabular-nums}
+  .tb.life{color:var(--mute)} .tb.life .s{opacity:.5}
+  .tb.cur{font-weight:500} .tb.cur .t{color:var(--accent)}
+  .tb .did{display:block;color:var(--mute);font-weight:400;font-size:12px}
+  .tl .empty{padding:10px 0}
   /* now / next */
   .now{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:34px;background:var(--card)}
   .now .lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between}
@@ -136,6 +159,7 @@
         <button class="btn" id="start">Start</button>
         <button class="btn ghost" id="finish" disabled>End &amp; log</button>
         <button class="btn ghost" id="reset">Reset</button>
+        <button class="btn ghost tally" id="phone" disabled title="Tap each time you pick up your phone (or press P)">📱 <span id="phoneN">0</span></button>
       </div>
 
       <div class="result" id="resultBox">
@@ -151,19 +175,18 @@
     <!-- Right -->
     <section>
       <div class="now" id="now"><div class="lbl"><span>Now</span></div><div class="sub">Plan blocks appear here once the log has them.</div></div>
+      <div id="exams"></div>
       <h2>Today</h2>
       <div class="stats">
         <div class="stat"><b id="sCycles">0</b><span>cycles</span></div>
         <div class="stat"><b id="sMin">0h</b><span>focused</span></div>
+        <div class="stat"><b id="sPhone">0</b><span>phone pickups</span></div>
         <div class="stat"><b id="sStreak">0</b><span>day streak</span></div>
       </div>
-      <h2>Sessions</h2>
+      <h2>Plan vs done</h2>
+      <div class="tl" id="timeline"><div class="empty">Plan blocks for today appear here.</div></div>
+      <h2 style="margin-top:34px">Sessions</h2>
       <table><tbody id="log"><tr><td class="empty">Connect the log in settings to see your sessions.</td></tr></tbody></table>
-
-      <div class="cal">
-        <h2>Calendar</h2>
-        <div id="calSlot"><div class="empty">Add your Google Calendar ID in settings. It shows when you are signed in to Google in this browser.</div></div>
-      </div>
     </section>
   </div>
 </div>
@@ -180,7 +203,6 @@
     <div class="f"><label>File path</label><input id="cfPath" placeholder="exam-prep-progress.md"></div>
     <div class="f"><label>Branch</label><input id="cfBranch" placeholder="main"></div>
   </div>
-  <div class="f"><label>Google Calendar ID (usually your Gmail address)</label><input id="cfCal"></div>
   <div class="row" style="justify-content:flex-end">
     <button class="btn ghost" id="cfCancel">Cancel</button>
     <button class="btn" id="cfSave">Save</button>
@@ -318,9 +340,82 @@ $('now').addEventListener('click', e=>{
 });
 setInterval(renderNow, 1000);
 
+/* ---------- exams: read from the log's "## Exam countdown" table ---------- */
+let exams = [];
+const MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function parseExams(text){
+  const lines=text.split('\n'); const i=lines.findIndex(l=>l.trim()==='## Exam countdown'); if(i<0) return [];
+  const out=[], year=new Date().getFullYear();
+  for(let k=i+1;k<lines.length;k++){
+    const l=lines[k]; if(l.startsWith('## ')) break;
+    if(!l.startsWith('|')||l.startsWith('|---')||l.startsWith('| Date')) continue;
+    const c=l.split('|').slice(1,-1).map(s=>s.trim()); if(c.length<4) continue;
+    const dm=c[0].match(/(\d{1,2})\s+([A-Za-z]{3})/); if(!dm) continue;
+    const tm=c[1].match(/(\d{1,2}):(\d{2})/); const pm=/pm/i.test(c[1]);
+    let h=tm?+tm[1]:9, m=tm?+tm[2]:0; if(pm && h<12) h+=12;   // "2:00–5:00 PM" → 14:00
+    const at=new Date(year, MONTHS[dm[2].toLowerCase()], +dm[1], h, m);
+    out.push({at, name:c[2], done:/✅/.test(c[3])});
+  }
+  return out;
+}
+function shortName(n){
+  n=n.replace(/\s*\(.*?\)\s*/g,'').trim();
+  if(n.length<=22) return n;
+  const w=n.split(/\s+/), roman=w.filter(x=>/^[IVX]+$/.test(x));
+  return w.filter(x=>/^[A-Z]/.test(x)&&!/^[IVX]+$/.test(x)).map(x=>x[0]).join('')+(roman.length?' '+roman.join(' '):'');
+}
+// modules per exam (matched against the session's task text)
+const MODULES = {
+  'ESP': [['CD',/\b(CD|compiler|pars|LR|SLR|CLR|LALR|FIRST|FOLLOW|lexer|token)/i],['OS',/\b(OS|operating|schedul|banker|deadlock|paging|process|thread|semaphore)/i],
+          ['DBMS',/\b(DBMS|SQL|normali|ER\b|relational|transaction|database)/i],['CN',/\b(CN|network|IP\b|subnet|CRC|checksum|stuffing|stop-and-wait|HTTP|DNS|SMTP|FTP|crypto|data link)/i]],
+  'Ethical Hacking': [['EH',/\b(EH|ethical|hack|nmap|recon|footprint|scan|enumerat|sniff|malware|SQLi|XSS|phish|DoS|wireless|password)/i]]
+};
+function renderExams(){
+  const box=$('exams'); if(!box) return;
+  const n=Date.now(), up=exams.filter(e=>!e.done && e.at>n-3*3600e3).sort((a,b)=>a.at-b.at);
+  if(!up.length){ box.innerHTML=''; return; }
+  const cd=e=>{ const ms=e.at-n; if(ms<=0) return 'now'; const d=Math.floor(ms/864e5), h=Math.floor(ms%864e5/36e5), m=Math.floor(ms%36e5/6e4); return d?`${d}d ${h}h`:`${h}h ${m}m`; };
+  const cards=up.slice(0,2).map((e,i)=>{
+    const sn=shortName(e.name), key=Object.keys(MODULES).find(k=>sn.startsWith(k)||e.name.includes(k)), mods=key&&MODULES[key];
+    let bars='';
+    if(i===0 && mods){
+      const counts=mods.map(([k,re])=>[k, sessions.filter(s=>re.test(s.task)).length]);
+      const top=Math.max(6,...counts.map(c=>c[1]));
+      bars='<div class="mods">'+counts.map(([k,c])=>`<div class="mod"><span>${k}</span><div class="tr"><i style="width:${100*c/top}%"></i></div><span class="n">${c} cycle${c===1?'':'s'}</span></div>`).join('')+'</div>';
+    }
+    return `<div class="exam ${i===0?'first':''}"><div class="nm">${esc(sn)}</div><div class="cd">${cd(e)}</div><div class="wh">${e.at.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'})} · ${t12(e.at)}</div>${bars}</div>`;
+  });
+  const h='<div class="exams">'+cards.join('')+'</div>';
+  if(box._h!==h){ box.innerHTML=h; box._h=h; }
+}
+
+/* ---------- plan vs done ---------- */
+const isStudy = t => /\bC\d+\b/.test(t);   // study blocks are the numbered cycles (C1, C2 …)
+function renderTimeline(){
+  const box=$('timeline'); if(!box) return;
+  const today=ymd(new Date()), n=Date.now();
+  const bl=blocks.filter(b=>ymd(b.s)===today);
+  if(!bl.length){ box.innerHTML='<div class="empty">No plan blocks for today in the log.</div>'; box._h=''; return; }
+  const done=todays().map(s=>({s:new Date(s.date+'T'+s.start), e:new Date(s.date+'T'+s.end), task:s.task}));
+  const h=bl.map(b=>{
+    const study=isStudy(b.title), cur=b.s<=n && n<b.e;
+    let mark='', did='';
+    if(study){
+      const ov=done.map(d=>({d, m:Math.max(0, Math.min(d.e,b.e)-Math.max(d.s,b.s))})).filter(x=>x.m>0);
+      const got=ov.reduce((a,x)=>a+x.m,0)/(b.e-b.s);
+      if(ov.length) did=ov.map(x=>x.d.task).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
+      mark = got>=.6 ? '✅' : got>0 ? '⚠️' : cur ? '●' : b.e<=n ? '❌' : '·';
+      if(cur && got>0 && got<.6) mark='●';
+    }
+    return `<div class="tb ${study?'':'life'} ${cur?'cur':''}"><span class="s">${mark}</span><span class="t">${hm(b.s)}–${hm(b.e)}</span><span>${esc(b.title)}${did&&study?`<span class="did">did: ${esc(did)}</span>`:''}</span></div>`;
+  }).join('');
+  if(box._h!==h){ box.innerHTML=h; box._h=h; }
+}
+setInterval(()=>{ renderExams(); renderTimeline(); }, 30000);
+
 async function refresh(){
   if(!connected()){ setSync('', 'not connected'); render(); return; }
-  try{ setSync('', 'syncing…'); const {text}=await readLog(); sessions=parseSessions(text); blocks=parseBlocks(text); setSync('ok','log synced '+hm(new Date())); }
+  try{ setSync('', 'syncing…'); const {text}=await readLog(); sessions=parseSessions(text); blocks=parseBlocks(text); exams=parseExams(text); setSync('ok','log synced '+hm(new Date())); }
   catch(e){ setSync('err','cannot read log ('+e.message+')'); }
   render();
 }
@@ -361,6 +456,7 @@ function render(){
   $('sCycles').textContent=today.length;
   const m=today.reduce((a,s)=>a+s.min,0); $('sMin').textContent = m>=60 ? (m/60).toFixed(1).replace('.0','')+'h' : m+'m';
   $('sStreak').textContent=streak();
+  $('sPhone').textContent=today.reduce((a,s)=>a+(+((s.result||'').match(/📱\s*(\d+)/)||[])[1]||0),0);
 
   $('cycles').innerHTML = ROMAN.map((r,i)=>`<div class="cy ${i<5?'deep':''} ${i<today.length?'done':''}" title="${today[i]?today[i].task:''}">${r}</div>`).join('');
 
@@ -369,13 +465,7 @@ function render(){
   else if(!today.length) tb.innerHTML='<tr><td class="empty">No cycles yet today. Start with something small.</td></tr>';
   else tb.innerHTML = today.slice().reverse().map(s=>`<tr><td class="k"><span class="tag ${s.type==='Light'?'L':''}"></span></td><td class="t">${s.start}–${s.end}</td><td>${esc(s.task)}${s.result&&s.result!=='—'?`<div class="res">${esc(s.result)}</div>`:''}</td></tr>`).join('');
 
-  if(cfg.cal){
-    if(!$('calFrame')){
-      const tz=encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-      $('calSlot').innerHTML=`<iframe id="calFrame" src="https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cfg.cal)}&ctz=${tz}&mode=AGENDA&showTitle=0&showPrint=0&showCalendars=0&showTz=0&showNav=1" loading="lazy"></iframe>`;
-    }
-  }
-  paintTimer(); renderNow();
+  paintTimer(); renderNow(); renderExams(); renderTimeline();
 }
 const esc = s => String(s||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -390,6 +480,7 @@ function paintTimer(){
   $('mFocus').classList.toggle('on', st.mode==='focus'); $('mBreak').classList.toggle('on', st.mode==='break');
   $('start').textContent = st.phase==='running' ? 'Pause' : (st.phase==='paused' ? 'Resume' : (st.mode==='break'?'Start break':'Start '+nextCycle()));
   $('finish').disabled = !(st.mode==='focus' && st.phase!=='idle');
+  $('phone').disabled = !(st.mode==='focus' && st.phase!=='idle'); $('phoneN').textContent = (st.mode==='focus' && st.phase!=='idle') ? (st.phone||0) : 0;
   $('clockNow').textContent = hm(new Date());
   document.title = (st.phase==='running' ? fmt(rem)+' · '+(st.mode==='focus'?'Focus':'Break') : 'Focus — Exam Sessions');
   $('resultBox').classList.toggle('show', !!pending);
@@ -400,7 +491,7 @@ function start(){
   else{
     if(st.phase==='idle' && st.mode==='focus'){
       if(pending) commitPending(); // never lose a finished cycle
-      st.startedAt=Date.now(); st.task=$('task').value.trim(); st.kind=currentKind();
+      st.startedAt=Date.now(); st.task=$('task').value.trim(); st.kind=currentKind(); st.phone=0;
       st.remaining=st.focus*60;
     }
     if(st.phase==='idle' && st.mode==='break') st.remaining=st.brk*60;
@@ -412,7 +503,7 @@ function start(){
 function finishFocus(early){
   const end=Date.now();
   const min = early ? Math.max(1, Math.round((st.focus*60 - remaining())/60)) : st.focus;
-  pending={start:st.startedAt,end,min,cycle:nextCycle(),kind:st.kind,task:st.task||$('task').value.trim()};
+  pending={start:st.startedAt,end,min,cycle:nextCycle(),kind:st.kind,task:st.task||$('task').value.trim(),phone:st.phone||0};
   savePending();
   st.mode='break'; st.phase='running'; st.remaining=st.brk*60; st.endsAt=Date.now()+st.remaining*1000; saveState();
   chime(); notify('Cycle done', 'Take a real break: water, a walk, silence.');
@@ -423,7 +514,7 @@ function finishBreak(){
   chime(); notify('Break over', pending?'Log your result, then start the next cycle.':'Start the next cycle when ready.');
   paintTimer();
 }
-function commitPending(){ if(!pending) return; const p=pending, r=$('result').value.trim(); pending=null; savePending(); $('result').value=''; logSession(p,r); }
+function commitPending(){ if(!pending) return; const p=pending, r=[$('result').value.trim(), p.phone?'📱 '+p.phone:''].filter(Boolean).join(' · '); pending=null; savePending(); $('result').value=''; logSession(p,r); }
 function reset(){ st.phase='idle'; st.mode='focus'; st.remaining=st.focus*60; saveState(); paintTimer(); }
 const currentKind = () => document.querySelector('#kind .on').dataset.k;
 
@@ -447,6 +538,8 @@ function notify(t,b){ if('Notification' in window && Notification.permission==='
 $('start').onclick=start;
 $('finish').onclick=()=>{ if(st.mode==='focus' && st.phase!=='idle'){ finishFocus(true); } };
 $('reset').onclick=reset;
+function bumpPhone(){ if($('phone').disabled) return; st.phone=(st.phone||0)+1; saveState(); paintTimer(); const b=$('phone'); b.classList.add('bump'); setTimeout(()=>b.classList.remove('bump'),400); }
+$('phone').onclick=bumpPhone;
 $('saveResult').onclick=commitPending;
 $('result').addEventListener('keydown',e=>{ if(e.key==='Enter') commitPending(); });
 $('task').value=st.task||'';
@@ -465,16 +558,16 @@ function suggestKind(){ if(st.phase!=='idle') return; const k = todays().length 
 if(st.kind) document.querySelectorAll('#kind button').forEach(x=>x.classList.toggle('on', x.dataset.k===st.kind));
 
 $('openSettings').onclick=()=>{ $('cfToken').value=cfg.token||''; $('cfOwner').value=cfg.owner||''; $('cfRepo').value=cfg.repo||'';
-  $('cfPath').value=cfg.path||''; $('cfBranch').value=cfg.branch||''; $('cfCal').value=cfg.cal||''; $('settings').showModal(); };
+  $('cfPath').value=cfg.path||''; $('cfBranch').value=cfg.branch||''; $('settings').showModal(); };
 $('cfCancel').onclick=()=>$('settings').close();
 $('cfSave').onclick=()=>{ cfg.token=$('cfToken').value.trim(); cfg.owner=$('cfOwner').value.trim()||'SoumilJana'; cfg.repo=$('cfRepo').value.trim()||'exam-prep-log';
-  cfg.path=$('cfPath').value.trim()||'exam-prep-progress.md'; cfg.branch=$('cfBranch').value.trim()||'main'; cfg.cal=$('cfCal').value.trim();
-  localStorage.setItem('focus.cfg',JSON.stringify(cfg)); $('settings').close(); const f=$('calFrame'); if(f) f.parentElement.innerHTML=''; refresh().then(()=>{suggestKind(); flushLocal();}); };
+  cfg.path=$('cfPath').value.trim()||'exam-prep-progress.md'; cfg.branch=$('cfBranch').value.trim()||'main';
+  localStorage.setItem('focus.cfg',JSON.stringify(cfg)); $('settings').close(); refresh().then(()=>{suggestKind(); flushLocal();}); };
 
-document.addEventListener('keydown',e=>{ if(e.code==='Space' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){ e.preventDefault(); start(); } });
+document.addEventListener('keydown',e=>{ if(e.key && e.key.toLowerCase()==='p' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){ bumpPhone(); return; } if(e.code==='Space' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){ e.preventDefault(); start(); } });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && connected()) refresh(); });
-// every 5 minutes: re-read the log (new plan blocks) and reload the calendar so it picks up changes
-setInterval(()=>{ if(connected()) refresh(); const f=$('calFrame'); if(f && !document.hidden) f.src=f.src; }, 5*60*1000);
+// every 5 minutes: re-read the log so new plan blocks and sessions show up
+setInterval(()=>{ if(connected() && !document.hidden) refresh(); }, 5*60*1000);
 
 refresh().then(()=>{ suggestKind(); flushLocal(); });
 if(!connected()) setTimeout(()=>$('openSettings').click(), 400);
